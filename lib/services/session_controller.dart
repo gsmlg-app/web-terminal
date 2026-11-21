@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_manager_plugin/file_manager_plugin.dart';
 import 'package:flex_tabs/flex_tabs.dart';
 import 'package:flutter/material.dart';
+import 'package:terminal_core/terminal_core.dart';
 import 'package:terminal_hosts/terminal_hosts.dart';
 import 'package:terminal_plugin/terminal_plugin.dart';
 import 'package:terminal_tab_bloc/terminal_tab_bloc.dart';
@@ -35,20 +36,34 @@ class UnavailableSessionTab extends TabItem implements TerminalTabTitleRenamer {
 }
 
 /// Persists the workspace independently of whichever route is currently shown.
-class SessionController extends ChangeNotifier {
-  SessionController({required this.store, required this.tabs}) {
+class SessionController extends ChangeNotifier with WidgetsBindingObserver {
+  SessionController({
+    required this.store,
+    required this.tabs,
+    this._startPeriodicTimer = Timer.periodic,
+  }) {
     _subscription = tabs.stream.listen(_onState);
+    WidgetsBinding.instance.addObserver(this);
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   }
 
   final SessionStore store;
   final TerminalTabBloc tabs;
+  final Timer Function(Duration, void Function(Timer)) _startPeriodicTimer;
   late final StreamSubscription<TerminalTabState> _subscription;
   final _titleListeners = <PluginTab, VoidCallback>{};
   final _directories = <PluginTab, String>{};
+  final _cwdListeners = <PluginTab, VoidCallback>{};
+  final _sessionListeners = <PluginTab, VoidCallback>{};
+  final _polls = Map<ExecutionSession, Future<void>>.identity();
   Timer? _directoryTimer;
+  bool _terminalRouteVisible = false;
+  bool _foreground = false;
+  PluginTab? _pollTarget;
+  ExecutionSession? _pollSession;
   bool _ready = false;
   bool _closing = false;
-  bool _polling = false;
   String? _lastLayout;
   Object? persistenceError;
   bool startupPromptDismissed = false;
@@ -72,16 +87,20 @@ class SessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  String? cachedDirectory(PluginTab tab) {
+    final directory = _directories[tab];
+    return directory == '~' && tab.manager.hostSpec is SSHHostSpec
+        ? null
+        : directory;
+  }
+
   void rememberDirectory(PluginTab tab, String directory) {
     _directories[tab] = directory;
   }
 
   void resumeAfterCanceledExit() {
     _closing = false;
-    _directoryTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => unawaited(refreshDirectories()),
-    );
+    _syncDirectorySchedule();
   }
 
   void markReady() {
@@ -91,19 +110,20 @@ class SessionController extends ChangeNotifier {
     _baselineTabs.addAll(_titleListeners.keys);
     for (final tab in _baselineTabs) {
       final directory = tab.currentWorkingDirectory;
-      _directories[tab] = directory == '~'
-          ? Platform.environment['HOME'] ?? directory
-          : directory;
+      _directories.putIfAbsent(
+        tab,
+        () => directory == '~' && tab.manager.hostSpec is! SSHHostSpec
+            ? Platform.environment['HOME'] ?? directory
+            : directory,
+      );
     }
     _lastLayout = jsonEncode(layout());
-    _directoryTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => unawaited(refreshDirectories()),
-    );
+    _syncDirectorySchedule();
   }
 
   void _onState(TerminalTabState state) {
     _syncListeners();
+    _syncDirectorySchedule();
     if (_ready && !_closing && state is TerminalTabLoaded) {
       unawaited(capture());
     }
@@ -121,6 +141,7 @@ class SessionController extends ChangeNotifier {
       if (tab.plugin is FileManagerPlugin) {
         (tab.plugin as FileManagerPlugin).currentPath.removeListener(listener);
       }
+      _removeDirectoryListeners(tab);
       _directories.remove(tab);
     }
     for (final tab in live) {
@@ -128,7 +149,6 @@ class SessionController extends ChangeNotifier {
       void changed() {
         if (!_ready || _closing) return;
         unawaited(capture());
-        unawaited(refreshDirectories());
       }
 
       _titleListeners[tab] = changed;
@@ -136,36 +156,116 @@ class SessionController extends ChangeNotifier {
       if (tab.plugin is FileManagerPlugin) {
         (tab.plugin as FileManagerPlugin).currentPath.addListener(changed);
       }
+      if (tab.plugin case final TerminalPlugin plugin) {
+        void directoryChanged() {
+          final directory = plugin.reportedWorkingDirectory.value;
+          if (directory != null) _observeDirectory(tab, directory);
+        }
+
+        _cwdListeners[tab] = directoryChanged;
+        _sessionListeners[tab] = _syncDirectorySchedule;
+        plugin.reportedWorkingDirectory.addListener(directoryChanged);
+        plugin.cwdSession.addListener(_syncDirectorySchedule);
+        directoryChanged();
+      }
     }
   }
 
-  Future<void> refreshDirectories() async {
-    if (_polling || !_ready || _closing) return;
-    _polling = true;
-    try {
-      await Future.wait([
-        for (final tab in _titleListeners.keys.toList())
-          if (tab.plugin case final TerminalPlugin plugin)
-            () async {
-              try {
-                final directory = await plugin.liveWorkingDirectory().timeout(
-                  const Duration(seconds: 1),
-                );
-                if (directory != null && _titleListeners.containsKey(tab)) {
-                  _directories[tab] = directory;
-                  if (_baselineTabs.remove(tab) && !_hasChanges) {
-                    _lastLayout = jsonEncode(layout());
-                  }
-                }
-              } catch (_) {
-                // Keep the last known directory when a host cannot answer.
-              }
-            }(),
-      ]);
-      if (!_closing) await capture();
-    } finally {
-      _polling = false;
+  void _removeDirectoryListeners(PluginTab tab) {
+    if (tab.plugin case final TerminalPlugin plugin) {
+      final cwdListener = _cwdListeners.remove(tab);
+      final sessionListener = _sessionListeners.remove(tab);
+      if (cwdListener != null) {
+        plugin.reportedWorkingDirectory.removeListener(cwdListener);
+      }
+      if (sessionListener != null) {
+        plugin.cwdSession.removeListener(sessionListener);
+      }
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _syncDirectorySchedule();
+  }
+
+  void setTerminalRouteVisible(bool visible) {
+    _terminalRouteVisible = visible;
+    _syncDirectorySchedule();
+  }
+
+  void _syncDirectorySchedule() {
+    final state = tabs.state;
+    final active = state is TerminalTabLoaded ? state.activeTab : null;
+    final plugin = active is PluginTab ? active.plugin : null;
+    final shell = plugin is TerminalPlugin ? plugin.session : null;
+    final nextTarget =
+        _ready &&
+            !_closing &&
+            _foreground &&
+            _terminalRouteVisible &&
+            active is PluginTab &&
+            shell is WorkingDirectoryAware
+        ? active
+        : null;
+    final nextShell = nextTarget == null ? null : shell;
+    if (identical(_pollTarget, nextTarget) &&
+        identical(_pollSession, nextShell)) {
+      return;
+    }
+    _directoryTimer?.cancel();
+    _directoryTimer = null;
+    _pollTarget = nextTarget;
+    _pollSession = nextShell;
+    if (nextTarget == null || nextShell == null || plugin is! TerminalPlugin) {
+      return;
+    }
+    void poll() {
+      final latest = tabs.state;
+      if (latest is! TerminalTabLoaded ||
+          !identical(latest.activeTab, nextTarget) ||
+          !identical(plugin.session, nextShell)) {
+        return;
+      }
+      _polls.putIfAbsent(
+        nextShell,
+        () => _pollDirectory(nextTarget, plugin, nextShell),
+      );
+    }
+
+    _directoryTimer = _startPeriodicTimer(
+      const Duration(seconds: 1),
+      (_) => poll(),
+    );
+    poll();
+  }
+
+  Future<void> _pollDirectory(
+    PluginTab tab,
+    TerminalPlugin plugin,
+    ExecutionSession source,
+  ) async {
+    try {
+      final directory = await plugin.liveWorkingDirectory();
+      if (!_closing &&
+          directory != null &&
+          identical(source, plugin.session) &&
+          _titleListeners.containsKey(tab)) {
+        _observeDirectory(tab, directory);
+      }
+    } finally {
+      _polls.remove(source);
+    }
+  }
+
+  void _observeDirectory(PluginTab tab, String directory) {
+    _directories[tab] = directory;
+    if (!_ready || _closing) return;
+    if (_baselineTabs.remove(tab) && !_hasChanges) {
+      _lastLayout = jsonEncode(layout());
+    }
+    unawaited(capture());
   }
 
   Map<String, dynamic>? _descriptor(TabItem tab) {
@@ -247,7 +347,6 @@ class SessionController extends ChangeNotifier {
     bool groupOnly = false,
     String? groupId,
   }) async {
-    await refreshDirectories();
     await capture(force: true);
     final snapshot = await store.save(
       name,
@@ -265,7 +364,7 @@ class SessionController extends ChangeNotifier {
 
   Future<void> prepareExit() async {
     _closing = true;
-    _directoryTimer?.cancel();
+    _syncDirectorySchedule();
     if (persistenceError != null && _lastLayout != null) {
       await store.record(jsonDecode(_lastLayout!) as Map<String, dynamic>);
     }
@@ -277,10 +376,12 @@ class SessionController extends ChangeNotifier {
   @override
   void dispose() {
     _closing = true;
-    _directoryTimer?.cancel();
+    _syncDirectorySchedule();
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_subscription.cancel());
     for (final entry in _titleListeners.entries) {
       entry.key.plugin.title.removeListener(entry.value);
+      _removeDirectoryListeners(entry.key);
       if (entry.key.plugin is FileManagerPlugin) {
         (entry.key.plugin as FileManagerPlugin).currentPath.removeListener(
           entry.value,

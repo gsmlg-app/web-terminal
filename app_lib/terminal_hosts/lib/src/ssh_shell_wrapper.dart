@@ -62,6 +62,9 @@ class ShellPidFilter {
   /// Whether the filter has stopped looking for the marker.
   bool get isDone => _done;
 
+  /// Bytes retained while an incomplete marker is being checked.
+  int get pendingBytes => _pending.length;
+
   /// Returns the part of [chunk] that can be shown now.
   Uint8List process(Uint8List chunk) {
     if (_done) return chunk;
@@ -89,7 +92,9 @@ class ShellPidFilter {
     final digits = ascii.decode(data.sublist(start + _prefix.length, end));
     if (data[end] != _bel || digits.isEmpty) return _finish(data);
 
-    pid = int.parse(digits);
+    final parsedPid = int.tryParse(digits);
+    if (parsedPid == null || parsedPid <= 0) return _finish(data);
+    pid = parsedPid;
     _done = true;
     return Uint8List.fromList([
       ...Uint8List.sublistView(data, 0, start),

@@ -51,11 +51,13 @@ class _ShellSession implements ExecutionSession, WorkingDirectoryAware {
   _ShellSession(this.directory);
 
   String directory;
+  Completer<String?>? cwdResult;
 
   final _exitCode = Completer<int>();
 
   @override
-  Future<String?> currentWorkingDirectory() async => directory;
+  Future<String?> currentWorkingDirectory() async =>
+      cwdResult == null ? directory : await cwdResult!.future;
 
   @override
   Stream<Uint8List> get output => const Stream<Uint8List>.empty();
@@ -297,6 +299,44 @@ void main() {
       final state = tabs.state as TerminalTabLoaded;
       expect(state.tabCount, 2);
       expect(state.grouping.groupIdOf(state.activeTab!), isNull);
+    },
+  );
+  testWidgets(
+    'delayed open-beside retains the original SSH connection and group',
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    (tester) async {
+      await pumpScreen(tester, inherit: false, ssh: true);
+      final sourceId = firstTab.hashCode.toString();
+      tabs.add(TerminalTabCreateGroup(sourceId, 'source'));
+      await tester.pump();
+      final sourceGroup = (tabs.state as TerminalTabLoaded).grouping.groupIdOf(
+        firstTab,
+      );
+
+      final other = PluginTab(
+        TerminalPlugin(),
+        PluginManager(LocalHostSpec(workingDirectory: '/different')),
+      );
+      tabs.add(TerminalTabOpenTab(other, activate: false));
+      await tester.pump();
+
+      final cwd = Completer<String?>();
+      shell.cwdResult = cwd;
+      await pressCmdT(tester);
+      expect((tabs.state as TerminalTabLoaded).tabCount, 2);
+      tabs.add(TerminalTabSelectSession(other.hashCode.toString()));
+      await tester.pump();
+      expect((tabs.state as TerminalTabLoaded).activeTab, same(other));
+
+      cwd.complete('/srv/original');
+      await tester.pump();
+      await tester.pump();
+      final state = tabs.state as TerminalTabLoaded;
+      expect(state.tabCount, 3);
+      final opened = state.activeTab as PluginTab;
+      expect(opened.manager, same(firstTab.manager));
+      expect(state.grouping.groupIdOf(opened), sourceGroup);
+      expect((opened.plugin as TerminalPlugin).startDirectory, '/srv/original');
     },
   );
 }

@@ -54,6 +54,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
   bool _initialTabsHandled = false;
   bool _handlingInitialTabs = false;
   bool? _previousFullscreenState;
+  TerminalPlugin? _previousClipboardPlugin;
+  bool? _previousClipboardSetting;
+  bool _terminalClipboardRouteVisible = false;
+  ModalRoute<dynamic>? _terminalClipboardRoute;
 
   @override
   void initState() {
@@ -78,6 +82,12 @@ class _TerminalScreenState extends State<TerminalScreen> {
   }
 
   void _onStateChanged(TerminalTabState state) {
+    final active = _activeClipboardPlugin(state);
+    if (!identical(active, _previousClipboardPlugin)) {
+      _previousClipboardPlugin?.invalidateIsolatedClipboardContext();
+      active?.invalidateIsolatedClipboardContext();
+      _previousClipboardPlugin = active;
+    }
     if (_initialTabsHandled && !_handlingInitialTabs) {
       _sessions?.markReady();
     }
@@ -86,6 +96,13 @@ class _TerminalScreenState extends State<TerminalScreen> {
   }
 
   void _onSettingsChanged(TerminalSettingsState state) {
+    final allowed =
+        state is TerminalSettingsLoaded && state.allowRemoteClipboardWrites;
+    if (_previousClipboardSetting != allowed) {
+      _activeClipboardPlugin(_terminalTabBloc.state)
+          ?.invalidateIsolatedClipboardContext();
+      _previousClipboardSetting = allowed;
+    }
     _tryRestoreOrOpenInitialTabs();
     _onSessionsChanged();
   }
@@ -136,7 +153,26 @@ class _TerminalScreenState extends State<TerminalScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    final visible = route?.isCurrent ?? true;
+    if (_terminalClipboardRouteVisible != visible ||
+        !identical(_terminalClipboardRoute, route)) {
+      _terminalClipboardRoute = route;
+      _terminalClipboardRouteVisible = visible;
+      _activeClipboardPlugin(_terminalTabBloc.state)
+          ?.invalidateIsolatedClipboardContext();
+    }
+    _sessions?.setTerminalRouteVisible(visible);
+  }
+
+  @override
   void dispose() {
+    _terminalClipboardRouteVisible = false;
+    _activeClipboardPlugin(_terminalTabBloc.state)
+        ?.invalidateIsolatedClipboardContext();
+    _sessions?.setTerminalRouteVisible(false);
     _sessions?.removeListener(_onSessionsChanged);
     _stateSubscription?.cancel();
     _settingsSubscription?.cancel();
@@ -150,10 +186,26 @@ class _TerminalScreenState extends State<TerminalScreen> {
   void _openLocalShell({String? groupId}) {
     if (context.read<ShellProfileBloc>().state is! ShellProfileLoaded) return;
 
+    final state = _terminalTabBloc.state;
+    final active = state is TerminalTabLoaded ? state.activeTab : null;
+    final source = active is PluginTab ? active : null;
+    final plugin = source?.plugin;
+    final sourceSession = plugin is TerminalPlugin ? plugin.session : null;
+    final cachedDirectory = source == null
+        ? null
+        : _sessions?.cachedDirectory(source) ?? source.currentWorkingDirectory;
     selectProfileAndOpenShell(
       context: context,
       onProfileSelected: (profile) {
-        unawaited(_openLocalShellInLiveDirectory(profile, groupId: groupId));
+        unawaited(
+          _openLocalShellInLiveDirectory(
+            profile,
+            source: source,
+            sourceSession: sourceSession,
+            cachedDirectory: cachedDirectory,
+            groupId: groupId,
+          ),
+        );
       },
     );
   }
@@ -166,12 +218,24 @@ class _TerminalScreenState extends State<TerminalScreen> {
     return null;
   }
 
+  TerminalPlugin? _activeClipboardPlugin(TerminalTabState state) {
+    final tab = state is TerminalTabLoaded ? state.activeTab : null;
+    final plugin = tab is PluginTab ? tab.plugin : null;
+    return plugin is TerminalPlugin ? plugin : null;
+  }
+
   TerminalPlugin _createTerminalPlugin([
     ShellProfile? profile,
     String? startDirectory,
   ]) {
     final effectiveProfile = profile ?? _getDefaultShellProfile();
-    return TerminalPlugin(
+    late final TerminalPlugin plugin;
+    plugin = TerminalPlugin(
+      isExperimentalClipboardTabActive: () =>
+          mounted &&
+          _terminalClipboardRouteVisible &&
+          (_terminalClipboardRoute?.isCurrent ?? false) &&
+          identical(_activeClipboardPlugin(_terminalTabBloc.state), plugin),
       profileFontSize: effectiveProfile?.fontSize ?? 14.0,
       profileFontFamily: effectiveProfile?.fontFamily ?? 'Source Code Pro',
       profileCursorType:
@@ -188,6 +252,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
       },
       startDirectory: startDirectory,
     );
+    return plugin;
   }
 
   /// Current `sz` download settings, read when a transfer starts.
@@ -206,9 +271,14 @@ class _TerminalScreenState extends State<TerminalScreen> {
     ShellProfile? profile, {
     String? workingDirectoryOverride,
     bool activate = true,
+    bool inheritFromActive = true,
     String? groupId,
   }) {
-    final tabItem = _localTab(profile, workingDirectoryOverride);
+    final tabItem = _localTab(
+      profile,
+      workingDirectoryOverride,
+      inheritFromActive: inheritFromActive,
+    );
     _terminalTabBloc.add(
       TerminalTabOpenTab(tabItem, activate: activate, groupId: groupId),
     );
@@ -220,9 +290,14 @@ class _TerminalScreenState extends State<TerminalScreen> {
     );
   }
 
-  PluginTab _localTab(ShellProfile? profile, String? workingDirectoryOverride) {
+  PluginTab _localTab(
+    ShellProfile? profile,
+    String? workingDirectoryOverride, {
+    bool inheritFromActive = true,
+  }) {
     final inheritedWorkingDirectory =
-        workingDirectoryOverride ?? _getInheritedWorkingDirectory(profile);
+        workingDirectoryOverride ??
+        (inheritFromActive ? _getInheritedWorkingDirectory(profile) : null);
     final plugin = _createTerminalPlugin(profile);
     final settingsState = _terminalSettingsBloc.state;
     final globalEnv = settingsState is TerminalSettingsLoaded
@@ -258,28 +333,37 @@ class _TerminalScreenState extends State<TerminalScreen> {
   /// so it works even when the shell does not report its directory.
   Future<void> _openLocalShellInLiveDirectory(
     ShellProfile? profile, {
+    required PluginTab? source,
+    required ExecutionSession? sourceSession,
+    required String? cachedDirectory,
     String? groupId,
   }) async {
     String? liveDirectory;
     if (profile?.inheritCurrentState == true) {
-      liveDirectory = await _activeLiveWorkingDirectory();
+      final plugin = source?.plugin;
+      if (plugin is TerminalPlugin &&
+          sourceSession != null &&
+          identical(plugin.session, sourceSession)) {
+        liveDirectory = await _queryDirectoryForOpen(plugin);
+      }
       if (!mounted) return;
+      if (plugin is TerminalPlugin &&
+          !identical(plugin.session, sourceSession)) {
+        liveDirectory = null;
+      }
+      liveDirectory ??= cachedDirectory;
     }
     _openLocalShellWithProfile(
       profile,
       workingDirectoryOverride: liveDirectory,
+      inheritFromActive: false,
       groupId: groupId,
     );
   }
 
-  Future<String?> _activeLiveWorkingDirectory() async {
-    final state = _terminalTabBloc.state;
-    if (state is! TerminalTabLoaded) return null;
-    final activeTab = state.activeTab;
-    if (activeTab is! PluginTab) return null;
-    final plugin = activeTab.plugin;
-    return plugin is TerminalPlugin ? plugin.liveWorkingDirectory() : null;
-  }
+  Future<String?> _queryDirectoryForOpen(TerminalPlugin plugin) => plugin
+      .liveWorkingDirectory()
+      .timeout(const Duration(seconds: 2), onTimeout: () => null);
 
   String? _getInheritedWorkingDirectory(ShellProfile? profile) {
     if (profile?.inheritCurrentState != true) return null;
@@ -595,12 +679,28 @@ class _TerminalScreenState extends State<TerminalScreen> {
   /// directory its shell is in now.
   Future<void> _openSshTabBeside(PluginTab activeTab, {String? groupId}) async {
     final activePlugin = activeTab.plugin;
-    final directory = activePlugin is TerminalPlugin
-        ? await activePlugin.liveWorkingDirectory()
+    final sourceSession = activePlugin is TerminalPlugin
+        ? activePlugin.session
+        : null;
+    final directory = activePlugin is TerminalPlugin && sourceSession != null
+        ? await _queryDirectoryForOpen(activePlugin)
         : null;
     if (!mounted) return;
+    final state = _terminalTabBloc.state;
+    if (state is! TerminalTabLoaded ||
+        !state.allTabs.contains(activeTab) ||
+        (activePlugin is TerminalPlugin &&
+            !identical(sourceSession, activePlugin.session))) {
+      return;
+    }
     final sshHostSpec = activeTab.manager.hostSpec as SSHHostSpec;
-    final plugin = _createTerminalPlugin(null, directory);
+    final plugin = _createTerminalPlugin(
+      null,
+      directory ??
+          (activePlugin is TerminalPlugin
+              ? _sessions?.cachedDirectory(activeTab)
+              : null),
+    );
     final tabItem = PluginTab(plugin, activeTab.manager);
     _terminalTabBloc.add(TerminalTabOpenTab(tabItem, groupId: groupId));
     _requestTerminalFocus();

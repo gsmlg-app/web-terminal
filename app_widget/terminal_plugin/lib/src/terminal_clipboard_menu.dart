@@ -32,25 +32,27 @@ class TerminalClipboardMenu extends StatelessWidget {
         }
       },
       itemBuilder: (context) => [
-        PopupMenuItem(
-          value: _ClipboardAction.copy,
-          enabled: plugin.terminalController.selection != null,
-          child: Text(MaterialLocalizations.of(context).copyButtonLabel),
-        ),
-        PopupMenuItem(
-          value: _ClipboardAction.paste,
-          child: Text(MaterialLocalizations.of(context).pasteButtonLabel),
-        ),
-        PopupMenuItem(
-          value: _ClipboardAction.selectAll,
-          child: Text(MaterialLocalizations.of(context).selectAllButtonLabel),
-        ),
-        CheckedPopupMenuItem(
-          value: _ClipboardAction.selectText,
-          checked: plugin.terminalController.suspendedPointerInputs,
-          child: Text(context.l10n.terminalSelectText),
-        ),
-        const PopupMenuDivider(),
+        if (!plugin.isolatedTerminalEnabled) ...[
+          PopupMenuItem(
+            value: _ClipboardAction.copy,
+            enabled: plugin.terminalController.selection != null,
+            child: Text(MaterialLocalizations.of(context).copyButtonLabel),
+          ),
+          PopupMenuItem(
+            value: _ClipboardAction.paste,
+            child: Text(MaterialLocalizations.of(context).pasteButtonLabel),
+          ),
+          PopupMenuItem(
+            value: _ClipboardAction.selectAll,
+            child: Text(MaterialLocalizations.of(context).selectAllButtonLabel),
+          ),
+          CheckedPopupMenuItem(
+            value: _ClipboardAction.selectText,
+            checked: plugin.terminalController.suspendedPointerInputs,
+            child: Text(context.l10n.terminalSelectText),
+          ),
+          const PopupMenuDivider(),
+        ],
         CheckedPopupMenuItem(
           value: _ClipboardAction.trust,
           enabled: plugin.remoteClipboard.sessionActive &&

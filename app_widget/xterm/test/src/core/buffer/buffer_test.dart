@@ -109,6 +109,26 @@ void main() {
     });
   });
 
+  test('width resize preserves row order and anchors after ring rotation', () {
+    final terminal = Terminal(maxLines: 24, batchWrites: false);
+    addTearDown(terminal.dispose);
+    terminal.resize(5, 3);
+    terminal.write(List.generate(25, (i) => 'R$i').join('\r\n'));
+    final expected = List.generate(24, (i) => 'R${i + 1}');
+    final anchor = terminal.buffer.createAnchor(1, 0);
+    addTearDown(anchor.dispose);
+
+    terminal.resize(4, 3);
+
+    expect(terminal.buffer.lines.toList().map((line) => line.getText()),
+        orderedEquals(expected));
+    expect(terminal.buffer.lines.toList().map((line) => line.index),
+        orderedEquals(List.generate(24, (i) => i)));
+    expect(anchor.attached, isTrue);
+    expect(anchor.y, 0);
+    expect(anchor.line, same(terminal.buffer.lines[0]));
+  });
+
   group('Buffer.deleteLines()', () {
     test('works', () {
       final terminal = Terminal();

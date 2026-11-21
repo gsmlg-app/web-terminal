@@ -15,10 +15,18 @@ import 'package:xterm/src/utils/lookup_table.dart';
 class EscapeParser {
   final EscapeHandler handler;
 
-  EscapeParser(this.handler, {bool allowTmuxPassthrough = true})
-      : _allowTmuxPassthrough = allowTmuxPassthrough;
+  EscapeParser(
+    this.handler, {
+    bool allowTmuxPassthrough = true,
+    this.osc52Capability,
+  }) : _allowTmuxPassthrough = allowTmuxPassthrough;
 
   final bool _allowTmuxPassthrough;
+  // When provided, an OSC 52 (including outer tmux DCS) must begin and end
+  // under the same attached UI authority. Other escapes are unaffected.
+  final int? Function()? osc52Capability;
+  int? _escapeCapability;
+  int? _stringEscapeCapability;
   EscapeParser? _passthroughParser;
 
   /// Bounds encoded control strings, including OSC 52 and tmux envelopes.
@@ -26,6 +34,7 @@ class EscapeParser {
 
   final _queue = ByteConsumer();
   bool _pendingEscape = false;
+  bool _escapeRetry = false;
 
   /// Start of sequence or character being processed. Useful for debugging.
   var tokenBegin = 0;
@@ -34,6 +43,13 @@ class EscapeParser {
   int get tokenEnd => _queue.totalConsumed;
 
   void write(String chunk) {
+    // A capability change anywhere inside a fragmented sequence poisons that
+    // sequence even if a caller later reuses the original capability.
+    if (osc52Capability != null) {
+      final current = osc52Capability!();
+      if (_escapeCapability != current) _escapeCapability = null;
+      if (_stringEscapeCapability != current) _stringEscapeCapability = null;
+    }
     _queue.unrefConsumedBlocks();
     _queue.add(chunk);
     _process();
@@ -59,8 +75,12 @@ class EscapeParser {
       final char = _queue.consume();
 
       if (char == Ascii.ESC) {
+        final fromEarlierChunk = _escapeRetry;
+        _escapeRetry = false;
+        if (!fromEarlierChunk) _escapeCapability = osc52Capability?.call();
         final processed = _processEscape();
         if (!processed) {
+          _escapeRetry = true;
           _queue.rollback(tokenEnd - tokenBegin);
           return;
         }
@@ -1233,6 +1253,7 @@ class EscapeParser {
           _appendControlChar(Ascii.ESC);
           continue;
         }
+        _escapeCapability = _stringEscapeCapability;
         _resetControlString();
         _pendingEscape = true;
         if (char != Ascii.ESC) {
@@ -1241,6 +1262,7 @@ class EscapeParser {
         return;
       }
       if (char == Ascii.ESC) {
+        _stringEscapeCapability = osc52Capability?.call();
         _stringEscaped = true;
         continue;
       }
@@ -1271,6 +1293,12 @@ class EscapeParser {
     final overflow = _stringOverflow;
     _resetControlString();
     if (overflow) return;
+    final authorized = osc52Capability == null ||
+        (_escapeCapability != null && _escapeCapability == osc52Capability!());
+    if (!authorized &&
+        (kind == _ControlStringKind.dcs || body.startsWith('52;'))) {
+      return;
+    }
     if (kind == _ControlStringKind.osc) {
       _dispatchOsc(body);
     } else if (kind == _ControlStringKind.dcs &&
@@ -1297,6 +1325,7 @@ class EscapeParser {
   void _resetControlString() {
     _stringKind = null;
     _stringEscaped = false;
+    _stringEscapeCapability = null;
     _stringOverflow = false;
     _tmuxEnvelope = false;
     _stringBody.clear();
@@ -1306,6 +1335,8 @@ class EscapeParser {
   void reset() {
     _queue.reset();
     _pendingEscape = false;
+    _escapeRetry = false;
+    _escapeCapability = null;
     _resetControlString();
     _passthroughParser?.reset();
   }
