@@ -60,6 +60,17 @@ changes invalidate pending work. The parser caps OSC/DCS/SOS/PM/APC bodies at
 cancellation, bounding incomplete control-string storage. The 100 KiB clipboard
 limit is independent of this parser limit.
 
+## Experimental native worker
+
+The isolate-based native terminal is off by default. If enabled, it uses the
+same global write setting and per-session Trust/Revoke menu action. A remote
+write also needs the active terminal tab, current route, focused terminal,
+and foreground application. Background output is not replayed on return.
+An OSC 52 sequence that crosses an eligibility or trust change is discarded,
+even when fragmented or inside a tmux envelope. The worker validates and
+proposes at most one write per parsed chunk. Only the local UI can dispatch
+that write, after checking eligibility again. Queries still receive no reply.
+
 ## Native selection and paste
 
 Native text selection is independent of OSC 52 authorization. Copy, Paste and
