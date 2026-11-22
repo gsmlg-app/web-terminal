@@ -5,6 +5,8 @@ import 'dart:ui';
 import 'package:app_locale/app_locale.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, RenderSliverGrid;
 import 'package:flutter/services.dart';
 
 import 'tab_switcher_sections.dart';
@@ -158,11 +160,9 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
   String? _focusedId;
   final _selectedSessionIds = <String>{};
   final _focusNode = FocusNode();
-  final _scrollController = ScrollController();
-  final _cardKeys = <String, GlobalKey>{};
+  final _scrollController = ScrollController(keepScrollOffset: false);
+  final _sectionKeys = <String?, ({GlobalKey header, GlobalKey grid})>{};
 
-  /// The focused card the list was last scrolled to.
-  String? _revealedId;
   _TabSwitcherMode _mode = _TabSwitcherMode.switcher;
 
   /// The section containing the current tab when the switcher opened is shown
@@ -183,6 +183,7 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
     _data = widget.data.value;
     widget.data.addListener(_onDataChanged);
     _focusedId = _data.currentSessionId;
+    _revealFocused(center: true);
   }
 
   @override
@@ -194,13 +195,15 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
   }
 
   void _onDataChanged() {
+    final previousFocus = _focusedId;
     final previous = _visibleSessions();
-    final previousIndex = previous.indexWhere((s) => s.id == _focusedId);
+    final previousIndex = previous.indexWhere((s) => s.id == previousFocus);
     setState(() {
       _data = widget.data.value;
       final ids = {for (final s in _data.sessions) s.id};
       _selectedSessionIds.retainAll(ids);
-      _cardKeys.removeWhere((id, _) => !ids.contains(id));
+      final groups = {for (final group in _data.groups) group.id};
+      _sectionKeys.removeWhere((id, _) => id != null && !groups.contains(id));
       final visible = _visibleSessions();
       if (visible.any((s) => s.id == _focusedId)) return;
       _focusedId = visible.isEmpty
@@ -209,6 +212,8 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
     });
     if (_data.sessions.isEmpty) {
       Navigator.of(context).maybePop();
+    } else if (_focusedId != previousFocus) {
+      _revealFocused();
     }
   }
 
@@ -424,7 +429,7 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
   }
 
   void _handleSessionTap(SessionInfo session) {
-    setState(() => _focusedId = session.id);
+    if (session.id != _focusedId) _focusSession(session);
 
     switch (_mode) {
       case _TabSwitcherMode.switcher:
@@ -599,47 +604,83 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
     _focusNode.requestFocus();
   }
 
-  /// Scrolls the list so the focused card is fully visible.
-  ///
-  /// Cards are built lazily, so a card far from the viewport may not exist
-  /// yet; the list then steps toward it a viewport at a time.
-  void _revealFocused({int attempts = 50}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final id = _focusedId;
-      if (id == null || id != _revealedId) return;
-      final cardContext = _cardKeys[id]?.currentContext;
-      if (cardContext != null) {
-        Scrollable.ensureVisible(
-          cardContext,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        );
-        Scrollable.ensureVisible(
-          cardContext,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        );
-        return;
-      }
-      if (attempts == 0 || !_scrollController.hasClients) return;
-      final visible = _visibleSessions();
-      final target = visible.indexWhere((s) => s.id == id);
-      final built = [
-        for (final (index, s) in visible.indexed)
-          if (_cardKeys[s.id]?.currentContext != null) index,
-      ];
-      if (target < 0 || built.isEmpty) return;
-      final position = _scrollController.position;
-      final step = target > built.last
-          ? position.viewportDimension
-          : -position.viewportDimension;
-      final next = (position.pixels + step).clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
+  ({GlobalKey header, GlobalKey grid}) _keysForSection(String? groupId) =>
+      _sectionKeys.putIfAbsent(
+        groupId,
+        () => (header: GlobalKey(), grid: GlobalKey()),
       );
-      if (next == position.pixels) return;
-      position.jumpTo(next);
-      _revealFocused(attempts: attempts - 1);
+
+  void _focusSession(SessionInfo session, {bool showHeader = false}) {
+    setState(() => _focusedId = session.id);
+    _revealFocused(showHeader: showHeader);
+  }
+
+  void _revealFocused({bool center = false, bool showHeader = false}) {
+    final id = _focusedId;
+    if (id == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || id != _focusedId || !_scrollController.hasClients) return;
+      for (final section in _openSections()) {
+        final index = section.sessions.indexWhere(
+          (session) => session.id == id,
+        );
+        if (index < 0) continue;
+        _revealCard(
+          section.groupId,
+          index,
+          center: center,
+          showHeader: showHeader,
+        );
+        break;
+      }
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _revealCard(
+    String? groupId,
+    int index, {
+    required bool center,
+    required bool showHeader,
+  }) {
+    final keys = _sectionKeys[groupId];
+    final grid = keys?.grid.currentContext?.findRenderObject();
+    if (grid is! RenderSliverGrid) return;
+    final position = _scrollController.position;
+    final viewport = RenderAbstractViewport.of(grid);
+    // The grid delegate knows the row position even before the card is built.
+    final tile = grid.gridDelegate
+        .getLayout(grid.constraints)
+        .getGeometryForChildIndex(index);
+    final bounds = Rect.fromLTWH(
+      0,
+      tile.scrollOffset,
+      tile.crossAxisExtent,
+      tile.mainAxisExtent,
+    );
+    final top = viewport.getOffsetToReveal(grid, 0, rect: bounds).offset;
+    final bottom = top + tile.mainAxisExtent;
+    var leading = top;
+    if (showHeader) {
+      final header = keys?.header.currentContext?.findRenderObject();
+      if (header != null) {
+        final headerTop = viewport.getOffsetToReveal(header, 0).offset;
+        if (bottom - headerTop <= position.viewportDimension) {
+          leading = headerTop;
+        }
+      }
+    }
+    final offset = center
+        ? viewport.getOffsetToReveal(grid, 0.5, rect: bounds).offset
+        : min(
+            leading,
+            max(position.pixels, bottom - position.viewportDimension),
+          );
+    final next = offset.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (next != position.pixels) position.jumpTo(next);
   }
 
   /// Moves focus by grid position across the open sections.
@@ -649,13 +690,13 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
     if (visible.isEmpty) return;
     final flatIndex = visible.indexWhere((s) => s.id == _focusedId);
     if (flatIndex < 0) {
-      setState(() => _focusedId = visible.first.id);
+      _focusSession(visible.first, showHeader: dy < 0);
       return;
     }
     if (dx != 0) {
       final next = flatIndex + dx;
       if (next >= 0 && next < visible.length) {
-        setState(() => _focusedId = visible[next].id);
+        _focusSession(visible[next]);
       }
       return;
     }
@@ -688,7 +729,11 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
         target = previous[min(lastRowStart + col, previous.length - 1)];
       }
     }
-    if (target != null) setState(() => _focusedId = target!.id);
+    if (target != null) {
+      _focusSession(target, showHeader: dy < 0);
+    } else if (dy < 0) {
+      _revealFocused(showHeader: true);
+    }
   }
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
@@ -769,10 +814,6 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
         defaultTargetPlatform == TargetPlatform.iOS;
     final deleteHint = isApple ? '⌘⌫ Close' : 'Ctrl+⌫ Close';
     final sections = _sections();
-    if (_focusedId != _revealedId) {
-      _revealedId = _focusedId;
-      _revealFocused();
-    }
     final title = widget.currentGroupOnly && sections.isNotEmpty
         ? sections.first.name
         : null;
@@ -806,9 +847,7 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
                         slivers: [
                           for (final section in sections) ...[
                             SliverToBoxAdapter(
-                              key: ValueKey(
-                                'section-header-${section.groupId}',
-                              ),
+                              key: _keysForSection(section.groupId).header,
                               child: _buildSectionHeader(context, section),
                             ),
                             if (!section.collapsed)
@@ -823,6 +862,7 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
                                   _gridPadding,
                                 ),
                                 sliver: SliverGrid(
+                                  key: _keysForSection(section.groupId).grid,
                                   gridDelegate:
                                       SliverGridDelegateWithFixedCrossAxisCount(
                                         crossAxisCount: cols,
@@ -1031,7 +1071,7 @@ class _TabSwitcherDialogState extends State<_TabSwitcherDialog> {
     final isMarkedForClose = _selectedSessionIds.contains(session.id);
 
     return KeyedSubtree(
-      key: _cardKeys.putIfAbsent(session.id, GlobalKey.new),
+      key: ValueKey(session.id),
       child: _buildCardTarget(
         context,
         session: session,

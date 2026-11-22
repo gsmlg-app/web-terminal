@@ -931,17 +931,99 @@ void main() {
       expectFullyVisible(tester, '1');
     });
 
-    testWidgets('opening with the current tab far down scrolls to it', (
+    testWidgets('k reveals the header of the group above the current tab', (
       tester,
     ) async {
+      final grouped = TabSwitcherData(
+        sessions: [
+          const SessionInfo(id: 'api', name: 'api shell', groupId: 'api'),
+          const SessionInfo(id: 'web', name: 'web shell', groupId: 'web'),
+          ...many.take(16),
+        ],
+        groups: const [
+          TabSwitcherGroup(id: 'api', name: 'API', collapsed: false),
+          TabSwitcherGroup(id: 'web', name: 'Web', collapsed: false),
+        ],
+        currentSessionId: 'web',
+      );
+      await pumpTabSwitcher(tester, data: ValueNotifier(grouped));
+      final scrollView = find.byType(CustomScrollView);
+      final controller = tester
+          .widget<CustomScrollView>(scrollView)
+          .controller!;
+      final viewport = tester.getRect(scrollView);
+      controller.jumpTo(
+        controller.offset + tester.getTopLeft(card('web')).dy - viewport.top,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(header('api')).bottom, lessThan(viewport.top));
+
+      await press(tester, LogicalKeyboardKey.keyK);
+
+      expectFullyVisible(tester, 'api');
+      expect(
+        tester.getRect(header('api')).top,
+        greaterThanOrEqualTo(viewport.top - 0.5),
+      );
+    });
+
+    testWidgets('opening and reopening center and focus the active tab', (
+      tester,
+    ) async {
+      final data = ValueNotifier(
+        TabSwitcherData(sessions: many, currentSessionId: '26'),
+      );
+      final result = await pumpTabSwitcher(tester, data: data);
+      final viewport = find.byType(CustomScrollView);
+      expect(
+        tester.getCenter(card('26')).dy,
+        closeTo(tester.getCenter(viewport).dy, 0.5),
+      );
+
+      await press(tester, LogicalKeyboardKey.keyK);
+      final controller = tester.widget<CustomScrollView>(viewport).controller!;
+      controller.jumpTo(0);
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.escape);
+
+      data.value = TabSwitcherData(sessions: many, currentSessionId: '18');
+      await tester.tap(find.text('Open switcher'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(card('18')).dy,
+        closeTo(tester.getCenter(viewport).dy, 0.5),
+      );
+
+      await press(tester, LogicalKeyboardKey.enter);
+      expect((result.value as TabSwitcherSelect).sessionId, '18');
+    });
+
+    testWidgets('opening centers the active tab beyond collapsed groups', (
+      tester,
+    ) async {
+      final groups = [
+        for (var i = 1; i <= 30; i++)
+          TabSwitcherGroup(id: 'group-$i', name: 'Group $i', collapsed: true),
+      ];
       await pumpTabSwitcher(
         tester,
         data: ValueNotifier(
-          TabSwitcherData(sessions: many, currentSessionId: '38'),
+          TabSwitcherData(
+            sessions: [
+              for (final group in groups)
+                SessionInfo(id: group.id, name: group.name, groupId: group.id),
+              ...many,
+            ],
+            currentSessionId: '26',
+            groups: groups,
+          ),
         ),
       );
 
-      expectFullyVisible(tester, '38');
+      expect(
+        tester.getCenter(card('26')).dy,
+        closeTo(tester.getCenter(find.byType(CustomScrollView)).dy, 0.5),
+      );
     });
   });
 }
