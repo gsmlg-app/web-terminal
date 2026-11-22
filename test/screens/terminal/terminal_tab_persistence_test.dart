@@ -12,6 +12,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shell_profile_bloc/shell_profile_bloc.dart';
+import 'package:terminal_core/terminal_core.dart'
+    show ExecutionSession, WorkingDirectoryAware;
 import 'package:terminal_hosts/terminal_hosts.dart';
 import 'package:terminal_plugin/terminal_plugin.dart';
 import 'package:terminal_settings_bloc/terminal_settings_bloc.dart';
@@ -33,6 +35,17 @@ class _Settings extends TerminalSettingsBloc {
   _Settings() : super(vault: _Vault()) {
     emit(const TerminalSettingsLoaded());
   }
+}
+
+class _DirectorySession extends Fake
+    implements ExecutionSession, WorkingDirectoryAware {
+  String? directory = '/tmp';
+
+  @override
+  Future<String?> currentWorkingDirectory() async => directory;
+
+  @override
+  Future<void> close() async {}
 }
 
 class _Tabs extends TerminalTabBloc {
@@ -247,6 +260,32 @@ void main() {
     expect(find.byType(MaterialBanner), findsNothing);
     expect((h.tabs.state as TerminalTabLoaded).tabCount, 1);
   });
+
+  sessionTest('the active title follows the shell directory without OSC', (
+    tester,
+  ) async {
+    final h = await setup(tester);
+    final tab = h.tabs.created.single;
+    final plugin = tab.plugin as TerminalPlugin;
+    final shell = _DirectorySession();
+    plugin.terminal.write('\x1b]0;/tmp\x07');
+    plugin.session = shell;
+    h.sessions.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('${tab.tabNumber} /tmp'), findsOneWidget);
+
+    shell.directory = '/work/current 80x24';
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(h.sessions.cachedDirectory(tab), '/work/current 80x24');
+    expect(find.text('${tab.tabNumber} /work/current 80x24'), findsOneWidget);
+
+    shell.directory = null;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('${tab.tabNumber} /work/current 80x24'), findsOneWidget);
+  });
+
   for (final escape in [false, true]) {
     sessionTest(
       'startup restore dialog dismisses once and preserves history escape=$escape',

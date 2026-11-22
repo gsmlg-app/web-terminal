@@ -193,8 +193,6 @@ class TerminalPlugin extends Plugin {
 
   var terminalTitle = '';
 
-  String? _workingDirectoryTitle;
-
   final _cwdSession = ValueNotifier<ExecutionSession?>(null);
   final _reportedWorkingDirectory = ValueNotifier<String?>(null);
   final _cwdQueries = Map<ExecutionSession, Future<String?>>.identity();
@@ -203,6 +201,13 @@ class TerminalPlugin extends Plugin {
   ValueListenable<ExecutionSession?> get cwdSession => _cwdSession;
   ValueListenable<String?> get reportedWorkingDirectory =>
       _reportedWorkingDirectory;
+
+  /// Publishes the shell directory from OSC 7 or a successful session query.
+  void reportWorkingDirectory(String directory) {
+    _cwdReportRevision++;
+    _reportedWorkingDirectory.value = directory;
+    _updateTitle();
+  }
 
   ExecutionSession? get session => _cwdSession.value;
 
@@ -277,13 +282,13 @@ class TerminalPlugin extends Plugin {
   int _sessionGeneration = 0;
 
   void _updateTitle() {
-    final nextTitle = (_workingDirectoryTitle ?? terminalTitle).trim();
+    final nextTitle = (_reportedWorkingDirectory.value ?? terminalTitle).trim();
     title.value = nextTitle.isEmpty ? 'Terminal' : nextTitle;
   }
 
   @override
   void didMounted() {
-    _workingDirectoryTitle = null;
+    _reportedWorkingDirectory.value = null;
     title.value = 'Connecting';
 
     if (_useIsolatedTerminal) {
@@ -301,10 +306,7 @@ class TerminalPlugin extends Plugin {
       if (code == '7' && args.isNotEmpty) {
         final workingDirectory = _workingDirectoryFromFileUri(args.first);
         if (workingDirectory != null) {
-          _workingDirectoryTitle = workingDirectory;
-          _cwdReportRevision++;
-          _reportedWorkingDirectory.value = workingDirectory;
-          _updateTitle();
+          reportWorkingDirectory(workingDirectory);
         }
       }
     };
@@ -326,7 +328,7 @@ class TerminalPlugin extends Plugin {
   void didConnected() async {
     final generation = ++_sessionGeneration;
     final connectedHost = host;
-    _workingDirectoryTitle = null;
+    _reportedWorkingDirectory.value = null;
     title.value = 'Terminal';
 
     try {
@@ -591,7 +593,7 @@ class TerminalPlugin extends Plugin {
   @override
   void didDisconnected() {
     _closeSession();
-    _workingDirectoryTitle = null;
+    _reportedWorkingDirectory.value = null;
     title.value = 'Disconnected';
   }
 
@@ -599,15 +601,15 @@ class TerminalPlugin extends Plugin {
   void onConnectionStatus(HostConnectorStatus status) {
     switch (status) {
       case HostConnectorStatus.connecting:
-        _workingDirectoryTitle = null;
+        _reportedWorkingDirectory.value = null;
         title.value = 'Connecting';
         break;
       case HostConnectorStatus.connected:
-        _workingDirectoryTitle = null;
+        _reportedWorkingDirectory.value = null;
         title.value = 'Terminal';
         break;
       case HostConnectorStatus.disconnected:
-        _workingDirectoryTitle = null;
+        _reportedWorkingDirectory.value = null;
         title.value = 'Disconnected';
         break;
       default:
@@ -616,7 +618,7 @@ class TerminalPlugin extends Plugin {
 
   @override
   void onConnectionError(Object error) {
-    _workingDirectoryTitle = null;
+    _reportedWorkingDirectory.value = null;
     title.value = 'Connection Failed';
     connectionError.value = '$error';
   }

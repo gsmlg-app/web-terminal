@@ -252,7 +252,7 @@ class SessionController extends ChangeNotifier with WidgetsBindingObserver {
           directory != null &&
           identical(source, plugin.session) &&
           _titleListeners.containsKey(tab)) {
-        _observeDirectory(tab, directory);
+        plugin.reportWorkingDirectory(directory);
       }
     } finally {
       _polls.remove(source);

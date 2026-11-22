@@ -857,17 +857,16 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 return const Center(child: CircularProgressIndicator());
               }
 
-              final activePlugin = state.activeTab is PluginTab
-                  ? (state.activeTab as PluginTab).plugin
+              final activeTab = state.activeTab;
+              final activePlugin = activeTab is PluginTab
+                  ? activeTab.plugin
                   : null;
 
               return Column(
                 children: [
-                  // AppBar for session management — listen to active
-                  // plugin title so it updates on connection status change.
-                  if (activePlugin != null)
-                    ValueListenableBuilder<String?>(
-                      valueListenable: activePlugin.title,
+                  if (activeTab is PluginTab)
+                    ValueListenableBuilder<Widget?>(
+                      valueListenable: activeTab.title,
                       builder: (context, _, _) => TerminalAppBar(
                         terminalActions: activePlugin is TerminalPlugin
                             ? TerminalClipboardMenu(plugin: activePlugin)
