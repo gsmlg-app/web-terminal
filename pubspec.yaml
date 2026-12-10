@@ -10,7 +10,6 @@ environment:
 
 workspace:
   - app_lib/database
-  - app_lib/theme
   - app_lib/locale
   - app_lib/logging
   - app_lib/terminal_core
@@ -18,7 +17,6 @@ workspace:
   - app_lib/terminal_hosts
   - app_lib/secure_storage
   - app_bloc/theme
-  - app_bloc/connection
   - app_bloc/ssh_key
   - app_bloc/ssh_host
   - app_bloc/terminal_tab
@@ -27,9 +25,7 @@ workspace:
   - app_bloc/web_session
   - app_lib/web_server
   - app_widget/adaptive
-  - app_widget/artwork
   - app_widget/feedback
-  - app_widget/web_view
   - app_widget/terminal_settings
   - app_widget/terminal_tabs
   - app_widget/xterm
@@ -37,13 +33,6 @@ workspace:
   - app_widget/starter_plugin
   - app_widget/file_manager_plugin
   - app_widget/web_server_settings
-  - app_plugin/client_info/client_info
-  - app_plugin/client_info/client_info_platform_interface
-  - app_plugin/client_info/client_info_android
-  - app_plugin/client_info/client_info_ios
-  - app_plugin/client_info/client_info_linux
-  - app_plugin/client_info/client_info_macos
-  - app_plugin/client_info/client_info_windows
   - app_plugin/pty
   - app_plugin/android_shell
   - app_plugin/ios_shell
@@ -76,8 +65,6 @@ dependencies:
   duskmoon_ui: ^1.11.1
 
   cupertino_icons: ^2.0.0
-  flutter_svg: ^2.3.0
-  lottie: ^3.6.1
   google_fonts: ^9.0.0
 
   # Terminal emulation
@@ -87,7 +74,6 @@ dependencies:
   # Code editor and highlighting
   code_text_field: ^1.1.0
   highlight: ^0.7.0
-  flutter_highlight: ^0.7.0
 
   # Data grid
   syncfusion_flutter_datagrid: ^35.1.40+1
@@ -100,17 +86,14 @@ dependencies:
   context_menus: ^2.0.0+1
   flex_tabs: any
   font_awesome_flutter: ^11.0.0
-  flutter_acrylic: ^1.1.4
 
   # Utilities
-  file: ^7.0.1
   uuid: ^4.6.0
   meta: ^1.19.0
   collection: ^1.19.1
 
   # workspace packages
   app_database: any
-  app_theme: any
   app_locale: any
   theme_bloc: any
   ssh_key_bloc: any
@@ -118,12 +101,9 @@ dependencies:
   terminal_tab_bloc: any
   terminal_settings_bloc: any
   shell_profile_bloc: any
-  app_artwork: any
-  app_client_info: any
   app_feedback: any
   app_adaptive_widgets: any
   app_logging: any
-  app_web_view: any
   terminal_core: any
   terminal_hosts: any
   terminal_tabs: any
@@ -184,7 +164,7 @@ flutter:
 
 # generate icon with `dart run flutter_launcher_icons:main``
 flutter_launcher_icons:
-  image_path: "app_widget/artwork/assets/icon/app-icon.png"
+  image_path: "assets/icon/app-icon.png"
   android: true
   ios: true
   min_sdk_android: 21
