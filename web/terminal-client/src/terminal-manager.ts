@@ -17,6 +17,8 @@ export interface TerminalTab {
   title: string;
   buffer: string;
   decoder: TextDecoder;
+  cols: number;
+  rows: number;
 }
 
 const maxBufferSize = 100000;
@@ -114,6 +116,11 @@ export class TerminalManager {
     // Create tab button
     this.createTabButton(id, title);
 
+    // Request PTY from server
+    const dims = fitAddon.proposeDimensions();
+    const cols = dims?.cols ?? 80;
+    const rows = dims?.rows ?? 24;
+
     // Store tab
     const tab: TerminalTab = {
       id,
@@ -123,13 +130,11 @@ export class TerminalManager {
       title,
       buffer: '',
       decoder: new TextDecoder(),
+      cols,
+      rows,
     };
     this.tabs.set(id, tab);
 
-    // Request PTY from server
-    const dims = fitAddon.proposeDimensions();
-    const cols = dims?.cols ?? 80;
-    const rows = dims?.rows ?? 24;
     if (requestPty) {
       this.wsClient.createPty(id, cols, rows);
     }
@@ -189,9 +194,10 @@ export class TerminalManager {
     this.getTabButton(id)?.classList.add('active');
     this.activeTabId = id;
 
-    // Focus and fit
+    // Focus and fit, then sync any size change to the server PTY
     setTimeout(() => {
-      tab.fitAddon.fit();
+      if (this.activeTabId !== id || this.tabs.get(id) !== tab) return;
+      this.fitAndSyncTab(tab);
       tab.terminal.focus();
     }, 0);
   }
@@ -241,6 +247,8 @@ export class TerminalManager {
       const tab = this.tabs.get(pty.id)!;
       tab.terminal.reset();
       tab.terminal.resize(pty.cols, pty.rows);
+      tab.cols = pty.cols;
+      tab.rows = pty.rows;
       tab.buffer = '';
       tab.decoder = new TextDecoder();
       this.writeToTerminal(pty.id, Uint8Array.from(atob(pty.data), (c) => c.charCodeAt(0)));
@@ -277,15 +285,21 @@ export class TerminalManager {
     return this.tabsContainer.querySelector(`[data-tab-id="${id}"]`);
   }
 
+  private fitAndSyncTab(tab: TerminalTab): void {
+    tab.fitAddon.fit();
+    const dims = tab.fitAddon.proposeDimensions();
+    if (dims && (dims.cols !== tab.cols || dims.rows !== tab.rows)) {
+      tab.cols = dims.cols;
+      tab.rows = dims.rows;
+      this.wsClient.resizePty(tab.id, dims.cols, dims.rows);
+    }
+  }
+
   private handleResize(): void {
     if (this.activeTabId) {
       const tab = this.tabs.get(this.activeTabId);
       if (tab) {
-        tab.fitAddon.fit();
-        const dims = tab.fitAddon.proposeDimensions();
-        if (dims) {
-          this.wsClient.resizePty(this.activeTabId, dims.cols, dims.rows);
-        }
+        this.fitAndSyncTab(tab);
       }
     }
   }

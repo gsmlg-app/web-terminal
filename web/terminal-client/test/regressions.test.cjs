@@ -48,6 +48,61 @@ function manager() {
   return { manager: new TerminalManager(client, element(), element()), created, closed };
 }
 
+test('activating a newly created hidden tab syncs fitted PTY dimensions to the server', () => {
+  const timers = [];
+  let visible = false;
+  class Terminal {
+    text = '';
+    loadAddon() {}
+    open(el) { this.el = el; }
+    onData() {}
+    focus() {}
+    dispose() {}
+    reset() { this.text = ''; }
+    resize() {}
+    write(data) { this.text += data; }
+  }
+  class FitAddon {
+    fit() {}
+    proposeDimensions() {
+      return visible ? { cols: 120, rows: 36 } : undefined;
+    }
+  }
+  const { TerminalManager } = load('terminal-manager.ts', {
+    '@xterm/xterm': { Terminal },
+    '@xterm/addon-fit': { FitAddon },
+    '@xterm/addon-web-links': { WebLinksAddon: class {} },
+    '@xterm/addon-webgl': { WebglAddon: class {} },
+  }, {
+    window: { addEventListener() {} },
+    document: { createElement: element },
+    setTimeout: (fn) => { timers.push(fn); },
+  });
+  const created = [];
+  const resized = [];
+  const client = {
+    createPty: (...args) => created.push(args),
+    closePty() {},
+    resizePty: (...args) => resized.push(args),
+    sendTerminalData() {},
+  };
+  const m = new TerminalManager(client, element(), element());
+  m.createTab('pty-1');
+  assert.deepEqual(created, [['pty-1', 80, 24]]);
+  assert.deepEqual(resized, []);
+
+  // Simulate element becoming visible when activateTab's scheduled fit runs.
+  visible = true;
+  assert.equal(timers.length, 1);
+  timers.shift()();
+  assert.deepEqual(resized, [['pty-1', 120, 36]]);
+
+  // A subsequent fit with identical dimensions should not emit a redundant resize.
+  m.activateTab('pty-1');
+  timers.shift()();
+  assert.deepEqual(resized, [['pty-1', 120, 36]]);
+});
+
 test('UTF-8 streams retain incomplete bytes independently for each tab', () => {
   const { manager: m } = manager();
   m.createTab('pty-1'); m.createTab('pty-2');
