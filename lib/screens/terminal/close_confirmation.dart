@@ -1,16 +1,14 @@
 import 'dart:async';
-import 'dart:ui' show AppExitResponse, AppExitType;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:app_locale/app_locale.dart';
 import 'package:app_logging/app_logging.dart';
 import 'package:flex_tabs/flex_tabs.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:terminal_plugin/terminal_plugin.dart';
 import 'package:terminal_tab_bloc/terminal_tab_bloc.dart';
 import 'package:terminal_tabs/terminal_tabs.dart';
-import 'package:window_manager/window_manager.dart';
 
 /// Whether closing [tab] would kill a program running in it.
 Future<bool> isTabBusy(TabItem tab) async {
@@ -126,28 +124,18 @@ Future<bool> confirmQuitWithBusyTabs(
 /// Confirms app quit and window close while terminal tabs have running
 /// programs.
 ///
-/// Quit requests (Cmd+Q, the app menu) reach Flutter through the engine's
-/// `System.requestAppExit`. When [interceptWindowClose] is set, the window
-/// close button is routed into the same request, so closing the last window
-/// asks once and then quits.
+/// Quit requests (Cmd+Q, the app menu, and the macOS window close button routed
+/// through `MainFlutterWindow.windowShouldClose`) reach Flutter through the
+/// engine's `System.requestAppExit`.
 class AppExitGuard extends StatefulWidget {
   const AppExitGuard({
     super.key,
     required this.navigatorKey,
     required this.child,
-    this.interceptWindowClose = false,
-    this.window,
     this.onBeforeExit,
   });
 
   final GlobalKey<NavigatorState> navigatorKey;
-
-  final bool interceptWindowClose;
-
-  /// The window whose close requests are intercepted; defaults to the
-  /// app's current window.
-  final Window? window;
-
   final Widget child;
   final Future<void> Function()? onBeforeExit;
 
@@ -158,8 +146,6 @@ class AppExitGuard extends StatefulWidget {
 class _AppExitGuardState extends State<AppExitGuard> {
   late final AppLifecycleListener _lifecycleListener;
   Future<AppExitResponse>? _pendingExit;
-  Window? _window;
-  ListenerId? _windowListenerId;
 
   @override
   void initState() {
@@ -167,38 +153,12 @@ class _AppExitGuardState extends State<AppExitGuard> {
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: _onExitRequested,
     );
-    if (widget.interceptWindowClose) _interceptWindowClose();
   }
 
   @override
   void dispose() {
-    final listenerId = _windowListenerId;
-    if (listenerId != null) _window?.removeListener(listenerId);
     _lifecycleListener.dispose();
     super.dispose();
-  }
-
-  void _interceptWindowClose() {
-    try {
-      _window = widget.window ?? WindowManager.instance.getCurrent();
-      _windowListenerId = _window?.addListener(_onWindowEvent);
-    } catch (error, stackTrace) {
-      AppLogger().e('Failed to intercept window close', error, stackTrace);
-    }
-  }
-
-  void _onWindowEvent(WindowEvent event) {
-    if (event is! WindowCloseRequestedEvent) return;
-    event.request.cancel();
-    unawaited(_requestExit());
-  }
-
-  Future<void> _requestExit() async {
-    try {
-      await ServicesBinding.instance.exitApplication(AppExitType.cancelable);
-    } catch (error, stackTrace) {
-      AppLogger().e('Failed to request app exit', error, stackTrace);
-    }
   }
 
   Future<AppExitResponse> _onExitRequested() {

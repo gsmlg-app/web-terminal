@@ -26,7 +26,7 @@ import 'package:terminal_tab_bloc/terminal_tab_bloc.dart';
 import 'package:terminal_hosts/terminal_hosts.dart';
 import 'package:terminal_settings_bloc/terminal_settings_bloc.dart';
 import 'package:app_secure_storage/app_secure_storage.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:terminal_core/terminal_core.dart' show WindowService;
 import 'package:web_session_bloc/web_session_bloc.dart';
 import 'package:shell_profile_bloc/shell_profile_bloc.dart';
 import 'package:app_adaptive_widgets/app_adaptive_widgets.dart';
@@ -39,16 +39,12 @@ Future<void> main() async {
   final appDir = await getApplicationSupportDirectory();
   DesktopInstance? instance;
   if (PlatformExt.isDesktop) {
+    final windowService = WindowService();
     instance = await DesktopInstance.acquire(
       appDir,
-      onActivate: () async {
-        final window = WindowManager.instance.getCurrent();
-        window?.show();
-        window?.focus();
-      },
+      onActivate: windowService.activate,
     );
     if (instance == null) exit(0);
-    await initWindow();
   }
   final sharedPrefs = await SharedPreferences.getInstance();
   final SessionStore store;
@@ -242,19 +238,6 @@ Future<void> main() async {
       ),
     ),
   );
-}
-
-Future<void> initWindow() async {
-  final window = WindowManager.instance.getCurrent();
-  if (window == null) return;
-  window
-    ..titleBarStyle = TitleBarStyle.normal
-    ..isVisibleInTaskbar = true
-    ..minimumSize = const Size(360, 720).toNative()
-    ..setSize(const Size(800, 600).toNative(), false)
-    ..center()
-    ..show()
-    ..focus();
 }
 
 Future<void> _closeForExit(Future<void> Function() close) async {

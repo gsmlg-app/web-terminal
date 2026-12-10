@@ -1,8 +1,16 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:terminal_core/terminal_core.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('WindowService', () {
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(WindowService.channel, null);
+    });
+
     group('construction', () {
       test('can be instantiated', () {
         final service = WindowService();
@@ -16,28 +24,57 @@ void main() {
       });
     });
 
+    group('activate', () {
+      test('invokes activate on the native window channel', () async {
+        final calls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(WindowService.channel, (call) async {
+              calls.add(call);
+              return null;
+            });
+
+        await WindowService().activate();
+
+        expect(calls, hasLength(1));
+        expect(calls.single.method, 'activate');
+      });
+
+      test('ignores MissingPluginException when channel is absent', () async {
+        await expectLater(WindowService().activate(), completes);
+      });
+    });
+
     group('createWindow', () {
       test('method exists and returns Future<void>', () async {
         final service = WindowService();
-        // createWindow is a TODO method, but we can verify it exists and is callable
         expect(service.createWindow, isA<Function>());
       });
 
       test('completes without error', () async {
         final service = WindowService();
-        // Currently a no-op TODO implementation
         await expectLater(service.createWindow(), completes);
       });
     });
 
     group('setTitle', () {
-      test('method exists', () {
-        final service = WindowService();
-        expect(service.setTitle, isA<Function>());
+      test('invokes setTitle with the title argument', () async {
+        final calls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(WindowService.channel, (call) async {
+              calls.add(call);
+              return null;
+            });
+
+        await WindowService().setTitle('WebTerminal');
+
+        expect(calls, hasLength(1));
+        expect(calls.single.method, 'setTitle');
+        expect(calls.single.arguments, 'WebTerminal');
       });
 
-      // Note: setTitle relies on windowManager which requires platform initialization
-      // Full integration tests would need platform-specific test setup
+      test('ignores MissingPluginException when channel is absent', () async {
+        await expectLater(WindowService().setTitle('WebTerminal'), completes);
+      });
     });
   });
 }

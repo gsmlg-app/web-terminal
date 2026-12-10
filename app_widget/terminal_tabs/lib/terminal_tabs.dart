@@ -12,7 +12,6 @@ export 'src/add_host_tab.dart';
 export 'src/playground.dart';
 
 // Shared components
-export 'src/shared/macos_titlebar.dart';
 export 'src/shared/fluent_form.dart';
 export 'src/shared/macos_form.dart';
 export 'src/shared/app_menu_card.dart';

@@ -1,6 +1,9 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -27,6 +30,47 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "app.gsmlg.webterminal/window",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "activate") {
+          HWND hwnd = GetHandle();
+          if (hwnd != nullptr) {
+            if (::IsIconic(hwnd)) {
+              ::ShowWindow(hwnd, SW_RESTORE);
+            } else {
+              ::ShowWindow(hwnd, SW_SHOW);
+            }
+            ::SetForegroundWindow(hwnd);
+          }
+          result->Success();
+        } else if (call.method_name() == "setTitle") {
+          const auto* title = std::get_if<std::string>(call.arguments());
+          HWND hwnd = GetHandle();
+          if (title != nullptr && hwnd != nullptr) {
+            int size_needed = ::MultiByteToWideChar(
+                CP_UTF8, 0, title->c_str(), static_cast<int>(title->size()),
+                nullptr, 0);
+            if (size_needed > 0) {
+              std::wstring wide_title(size_needed, L'\0');
+              ::MultiByteToWideChar(CP_UTF8, 0, title->c_str(),
+                                    static_cast<int>(title->size()),
+                                    &wide_title[0], size_needed);
+              ::SetWindowTextW(hwnd, wide_title.c_str());
+            }
+          }
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -40,6 +84,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

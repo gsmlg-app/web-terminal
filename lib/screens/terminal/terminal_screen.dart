@@ -23,7 +23,6 @@ import 'package:terminal_core/terminal_core.dart';
 import 'package:terminal_hosts/terminal_hosts.dart';
 import 'package:terminal_plugin/terminal_plugin.dart';
 import 'package:terminal_tabs/terminal_tabs.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:xterm/xterm.dart' show TerminalCursorType;
 
 import 'close_confirmation.dart';
@@ -925,10 +924,6 @@ class _TerminalScreenState extends State<TerminalScreen> {
         ),
       ),
     );
-
-    if (defaultTargetPlatform == TargetPlatform.windows) {
-      widget = VirtualWindowFrame(child: widget);
-    }
 
     // Wrap with Actions to handle keyboard shortcuts
     widget = Actions(

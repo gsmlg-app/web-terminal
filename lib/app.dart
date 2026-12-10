@@ -34,8 +34,6 @@ class App extends StatelessWidget {
             return AppExitGuard(
               navigatorKey: navigatorKey,
               onBeforeExit: onBeforeExit,
-              interceptWindowClose:
-                  !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS,
               child: ContextMenuOverlay(
                 child: child ?? const SizedBox.shrink(),
               ),
