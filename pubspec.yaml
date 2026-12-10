@@ -71,10 +71,6 @@ dependencies:
   xterm: any
   flutter_pty: any
 
-  # Code editor and highlighting
-  code_text_field: ^1.1.0
-  highlight: ^0.7.0
-
   # Data grid
   syncfusion_flutter_datagrid: ^35.1.40+1
 
@@ -82,7 +78,6 @@ dependencies:
   flutter_secure_storage: ^10.3.4
 
   # Window and UI
-  macos_ui: ^2.2.2
   context_menus: ^2.0.0+1
   flex_tabs: any
   font_awesome_flutter: ^11.0.0
