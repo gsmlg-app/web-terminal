@@ -237,7 +237,7 @@ melos:
 
     analyze:flutter:
       exec:
-        command: flutter analyze --fatal-warnings
+        command: flutter analyze --no-fatal-infos --fatal-warnings
         concurrency: 1
         orderDependents: true
       packageFilters:

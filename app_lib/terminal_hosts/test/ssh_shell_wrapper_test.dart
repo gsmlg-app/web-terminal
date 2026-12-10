@@ -79,10 +79,7 @@ void main() {
     test('a missing directory still starts the login shell', () {
       final result = Process.runSync(
         '/bin/sh',
-        [
-          '-c',
-          wrappedShellCommand(workingDirectory: '${tmp.path}/gone'),
-        ],
+        ['-c', wrappedShellCommand(workingDirectory: '${tmp.path}/gone')],
         environment: {'SHELL': fakeShell.path},
         workingDirectory: tmp.path,
       );
@@ -162,11 +159,9 @@ void main() {
     test('reports the directory of a running process', () async {
       final dir = Directory.systemTemp.createTempSync('ssh-cwd q ');
       final resolved = dir.resolveSymbolicLinksSync();
-      final sleeper = await Process.start(
-        'sleep',
-        ['30'],
-        workingDirectory: resolved,
-      );
+      final sleeper = await Process.start('sleep', [
+        '30',
+      ], workingDirectory: resolved);
       addTearDown(() {
         sleeper.kill();
         dir.deleteSync(recursive: true);
