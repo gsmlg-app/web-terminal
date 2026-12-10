@@ -19,8 +19,6 @@ dependencies:
   ssh_key_bloc: any
   app_security: any
   go_router: ^18.0.2
-  google_fonts: ^9.0.0
-  font_awesome_flutter: ^11.0.0
   app_locale: any
   web_session_bloc: any
   terminal_settings_bloc: any

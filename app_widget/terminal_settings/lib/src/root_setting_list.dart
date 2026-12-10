@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:duskmoon_ui/duskmoon_ui.dart';
 import 'package:terminal_settings/src/bloc_settings_section_accent_color.dart';
@@ -92,7 +91,7 @@ class RootSettingList extends StatelessWidget {
                 tiles: <SettingsTile>[
                   SettingsTile.navigation(
                     title: Text(context.l10n.sshHost),
-                    leading: const FaIcon(FontAwesomeIcons.server),
+                    leading: const Icon(Icons.dns_outlined),
                     onPressed: (context) {
                       context.goNamed(config.hostScreenName);
                     },

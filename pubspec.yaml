@@ -65,14 +65,10 @@ dependencies:
   duskmoon_ui: ^1.11.1
 
   cupertino_icons: ^2.0.0
-  google_fonts: ^9.0.0
 
   # Terminal emulation
   xterm: any
   flutter_pty: any
-
-  # Data grid
-  syncfusion_flutter_datagrid: ^35.1.40+1
 
   # Security
   flutter_secure_storage: ^10.3.4
@@ -80,7 +76,6 @@ dependencies:
   # Window and UI
   context_menus: ^2.0.0+1
   flex_tabs: any
-  font_awesome_flutter: ^11.0.0
 
   # Utilities
   uuid: ^4.6.0

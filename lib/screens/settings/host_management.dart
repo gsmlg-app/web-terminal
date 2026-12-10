@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:app_adaptive_widgets/app_adaptive_widgets.dart';
 import 'package:app_feedback/app_feedback.dart';
 import 'package:duskmoon_ui/duskmoon_ui.dart';
@@ -91,7 +90,7 @@ class SettingsHost extends StatelessWidget {
         tiles: <SettingsTile>[
           SettingsTile(
             title: const Text('...'),
-            leading: const FaIcon(FontAwesomeIcons.server),
+            leading: const Icon(Icons.dns_outlined),
           ),
         ],
       );
@@ -141,7 +140,7 @@ class SettingsHost extends StatelessWidget {
               for (final sshHost in sshHosts)
                 SettingsTile(
                   title: Text(sshHost.host ?? 'N/A'),
-                  leading: const FaIcon(FontAwesomeIcons.server),
+                  leading: const Icon(Icons.dns_outlined),
                   onPressed: (c) {
                     showBottomSheetActionList(
                       showBackdrop: false,

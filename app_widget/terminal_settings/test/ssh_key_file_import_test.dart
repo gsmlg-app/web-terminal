@@ -1,14 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:app_database/app_database.dart';
 import 'package:app_locale/app_locale.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:ssh_key_bloc/ssh_key_bloc.dart';
 import 'package:terminal_settings/terminal_settings.dart';
 
@@ -85,19 +84,6 @@ void main() {
     originalPicker = FilePickerPlatform.instance;
     picker = _FilePicker();
     FilePickerPlatform.instance = picker;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMessageHandler('flutter/assets', (message) async {
-      final asset = utf8.decode(message!.buffer.asUint8List());
-      if (asset == 'AssetManifest.bin') {
-        return const StandardMessageCodec().encodeMessage({
-          'RobotoMono-Regular.ttf': [
-            {'asset': 'RobotoMono-Regular.ttf'},
-          ],
-        });
-      }
-      if (asset == 'RobotoMono-Regular.ttf') return ByteData(0);
-      return null;
-    });
   });
 
   tearDown(() async {
@@ -105,8 +91,6 @@ void main() {
     await form.close();
     await keys.close();
     await database.close();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMessageHandler('flutter/assets', null);
   });
 
   Future<void> openForm(WidgetTester tester) async {
@@ -132,8 +116,6 @@ void main() {
       ),
     );
     await tester.tap(find.text('Open key form'));
-    await tester.pumpAndSettle();
-    await tester.runAsync(() => GoogleFonts.pendingFonts());
     await tester.pumpAndSettle();
   }
 

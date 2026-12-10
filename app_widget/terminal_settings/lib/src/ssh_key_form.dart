@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:app_feedback/app_feedback.dart';
 import 'package:duskmoon_ui/duskmoon_ui.dart';
 import 'package:app_security/app_security.dart';
@@ -121,8 +120,16 @@ void showSshKeyForm({required BuildContext context, SshKey? sshKey}) {
                     decoration: InputDecoration(
                       labelText: context.l10n.sshKeyContentLabel,
                     ),
-                    textStyle: GoogleFonts.robotoMono(
-                      textStyle: Theme.of(context).textTheme.bodySmall,
+                    textStyle: (Theme.of(context).textTheme.bodySmall ??
+                            const TextStyle())
+                        .copyWith(
+                      fontFamily: 'monospace',
+                      fontFamilyFallback: const [
+                        'SF Mono',
+                        'Menlo',
+                        'Consolas',
+                        'Roboto Mono',
+                      ],
                     ),
                   ),
                   const SizedBox(height: 20),

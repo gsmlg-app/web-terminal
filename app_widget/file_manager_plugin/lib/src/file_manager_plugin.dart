@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:app_locale/app_locale.dart';
 import 'package:flutter/material.dart';
-import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:terminal_core/terminal_core.dart';
 import 'package:file_manager_plugin/src/navigation_breadcrumbs.dart';
 import 'package:file_manager_plugin/src/navigation_stack.dart';
@@ -303,8 +303,82 @@ class FileListView extends StatefulWidget {
   FileListViewState createState() => FileListViewState();
 }
 
+enum _FileSortColumn { name, date }
+
 class FileListViewState extends State<FileListView> {
   FileManagerPlugin get plugin => widget.plugin;
+
+  final TextEditingController _filterController = TextEditingController();
+  _FileSortColumn? _sortColumn;
+  bool _sortAscending = true;
+  bool _showFilter = false;
+  String _nameFilter = '';
+
+  @override
+  void dispose() {
+    _filterController.dispose();
+    super.dispose();
+  }
+
+  void _toggleSort(_FileSortColumn column) {
+    setState(() {
+      if (_sortColumn == column) {
+        _sortAscending = !_sortAscending;
+      } else {
+        _sortColumn = column;
+        _sortAscending = true;
+      }
+    });
+  }
+
+  void _toggleFilter() {
+    setState(() {
+      _showFilter = !_showFilter;
+      if (!_showFilter) {
+        _filterController.clear();
+        _nameFilter = '';
+      }
+    });
+  }
+
+  List<FileSystemEntity> _visibleEntries(List<FileSystemEntity> files) {
+    final query = _nameFilter.trim().toLowerCase();
+    final entries = files.where((file) {
+      final name = file.basename;
+      if (name == '.' || name == '..') return false;
+      if (query.isEmpty) return true;
+      return name.toLowerCase().contains(query);
+    }).toList();
+
+    final sortColumn = _sortColumn;
+    if (sortColumn != null) {
+      entries.sort((first, second) {
+        final comparison = switch (sortColumn) {
+          _FileSortColumn.name =>
+            _compareNames(first.basename, second.basename),
+          _FileSortColumn.date => _compareDates(
+              first.cachedStat?.modified,
+              second.cachedStat?.modified,
+            ),
+        };
+        return _sortAscending ? comparison : -comparison;
+      });
+    }
+    return entries;
+  }
+
+  static int _compareNames(String first, String second) {
+    final lower = first.toLowerCase().compareTo(second.toLowerCase());
+    if (lower != 0) return lower;
+    return first.compareTo(second);
+  }
+
+  static int _compareDates(DateTime? first, DateTime? second) {
+    if (first == null && second == null) return 0;
+    if (first == null) return -1;
+    if (second == null) return 1;
+    return first.compareTo(second);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -317,102 +391,217 @@ class FileListViewState extends State<FileListView> {
   }
 
   Widget _buildTable(BuildContext context, List<FileSystemEntity> files) {
-    final source = _FilesDataSource(files);
-    return SfDataGrid(
-      headerRowHeight: 40,
-      allowSorting: true,
-      allowFiltering: true,
-      horizontalScrollPhysics: const NeverScrollableScrollPhysics(),
-      onCellTap: (details) {
-        final rowIndex = details.rowColumnIndex.rowIndex;
+    final entries = _visibleEntries(files);
+    final theme = Theme.of(context);
+    final headerStyle = theme.textTheme.labelLarge;
 
-        if (rowIndex == 0) return;
-
-        final row = source.effectiveRows[rowIndex - 1] as _FileDataGridRow;
-
-        final file = row.file;
-
-        if (file is Directory) {
-          plugin.goto(file.path);
-        }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final dateColumnWidth = math.min(210.0, constraints.maxWidth * 0.45);
+        return Column(
+          children: [
+            SizedBox(
+              height: 40,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _FileSortHeader(
+                            label: 'Name',
+                            style: headerStyle,
+                            active: _sortColumn == _FileSortColumn.name,
+                            ascending: _sortAscending,
+                            onTap: () => _toggleSort(_FileSortColumn.name),
+                          ),
+                        ),
+                        IconButton(
+                          key: const ValueKey('file_list_filter_button'),
+                          icon: Icon(
+                            Icons.filter_list,
+                            size: 18,
+                            color: _showFilter || _nameFilter.isNotEmpty
+                                ? theme.colorScheme.primary
+                                : null,
+                          ),
+                          tooltip: 'Filter',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _toggleFilter,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: dateColumnWidth,
+                    child: _FileSortHeader(
+                      label: 'Date',
+                      style: headerStyle,
+                      active: _sortColumn == _FileSortColumn.date,
+                      ascending: _sortAscending,
+                      onTap: () => _toggleSort(_FileSortColumn.date),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_showFilter)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: TextField(
+                  key: const ValueKey('file_list_filter_field'),
+                  controller: _filterController,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 18),
+                    hintText: 'Filter by name',
+                    suffixIcon: _nameFilter.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () {
+                              _filterController.clear();
+                              setState(() => _nameFilter = '');
+                            },
+                          )
+                        : null,
+                  ),
+                  onChanged: (value) => setState(() => _nameFilter = value),
+                ),
+              ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView.builder(
+                itemCount: entries.length,
+                itemBuilder: (context, index) {
+                  final file = entries[index];
+                  return _FileListRow(
+                    file: file,
+                    dateColumnWidth: dateColumnWidth,
+                    onTap:
+                        file is Directory ? () => plugin.goto(file.path) : null,
+                  );
+                },
+              ),
+            ),
+          ],
+        );
       },
-      columns: [
-        GridColumn(
-          columnName: 'name',
-          label: Container(
-            padding: const EdgeInsets.all(8),
-            child: const Text('Name'),
-          ),
-          columnWidthMode: ColumnWidthMode.fill,
-          allowFiltering: true,
-        ),
-        GridColumn(
-          columnName: 'date',
-          label: Container(
-            padding: const EdgeInsets.all(8),
-            child: const Text('Date'),
-          ),
-          minimumWidth: 210,
-          allowFiltering: false,
-        ),
-      ],
-      source: source,
     );
   }
 }
 
-class _FilesDataSource extends DataGridSource {
-  _FilesDataSource(this.files);
+class _FileSortHeader extends StatelessWidget {
+  const _FileSortHeader({
+    required this.label,
+    required this.style,
+    required this.active,
+    required this.ascending,
+    required this.onTap,
+  });
 
-  final List<FileSystemEntity> files;
+  final String label;
+  final TextStyle? style;
+  final bool active;
+  final bool ascending;
+  final VoidCallback onTap;
 
   @override
-  late final rows = files
-      .where((file) => file.basename != '.' && file.basename != '..')
-      .map((file) => _FileDataGridRow(file))
-      .toList();
-
-  @override
-  DataGridRowAdapter buildRow(covariant _FileDataGridRow row) {
-    return DataGridRowAdapter(
-      cells: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: Row(
           children: [
-            const SizedBox(width: 8),
-            Icon(
-              row.file is Directory ? Icons.folder : Icons.file_open,
-              size: 16,
+            Flexible(
+              child: Text(
+                label,
+                style: style,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+              ),
             ),
-            Container(
-              padding: const EdgeInsets.all(8),
-              child: Text(row.name),
+            if (active) ...[
+              const SizedBox(width: 4),
+              Icon(
+                ascending ? Icons.arrow_upward : Icons.arrow_downward,
+                size: 14,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FileListRow extends StatelessWidget {
+  const _FileListRow({
+    required this.file,
+    required this.dateColumnWidth,
+    this.onTap,
+  });
+
+  final FileSystemEntity file;
+  final double dateColumnWidth;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = '${file.cachedStat?.modified ?? ''}';
+    return InkWell(
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: Theme.of(context).dividerColor,
+              width: 0.5,
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Row(
+                children: [
+                  const SizedBox(width: 8),
+                  Icon(
+                    file is Directory ? Icons.folder : Icons.file_open,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                        file.basename,
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: dateColumnWidth,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
+                child: Text(
+                  date,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                ),
+              ),
             ),
           ],
         ),
-        Container(
-          padding: const EdgeInsets.all(8),
-          child: Text(row.date),
-        ),
-      ],
+      ),
     );
-  }
-}
-
-class _FileDataGridRow implements DataGridRow {
-  _FileDataGridRow(this.file);
-
-  final FileSystemEntity file;
-
-  late final name = file.basename;
-
-  late final date = '${file.cachedStat?.modified ?? ''}';
-
-  @override
-  List<DataGridCell> getCells() {
-    return [
-      DataGridCell<String>(columnName: 'name', value: name),
-      DataGridCell<String>(columnName: 'date', value: date),
-    ];
   }
 }

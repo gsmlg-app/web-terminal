@@ -357,6 +357,150 @@ void main() {
       final widget = FileListView(plugin);
       expect(widget.createState(), isA<FileListViewState>());
     });
+
+    testWidgets('renders files and directories while excluding dot entries',
+        (tester) async {
+      final modified = DateTime.utc(2026, 5, 1, 12, 30);
+      plugin.files.value = [
+        _FakeDirectory(path: '/home/.', basename: '.'),
+        _FakeDirectory(path: '/home/..', basename: '..'),
+        _FakeDirectory(path: '/home/docs', basename: 'docs'),
+        _FakeFile(
+          path: '/home/readme.md',
+          basename: 'readme.md',
+          cachedStat: FileStat(
+            changed: modified,
+            modified: modified,
+            accessed: modified,
+            type: FileSystemEntityType.file,
+            size: 128,
+          ),
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: FileListView(plugin)),
+        ),
+      );
+
+      expect(find.text('.'), findsNothing);
+      expect(find.text('..'), findsNothing);
+      expect(find.text('docs'), findsOneWidget);
+      expect(find.text('readme.md'), findsOneWidget);
+      expect(find.text('$modified'), findsOneWidget);
+      expect(find.byIcon(Icons.folder), findsOneWidget);
+      expect(find.byIcon(Icons.file_open), findsOneWidget);
+    });
+
+    testWidgets('sorts entries by name and date when tapping column headers',
+        (tester) async {
+      final older = DateTime.utc(2026, 1, 1);
+      final newer = DateTime.utc(2026, 6, 1);
+      plugin.files.value = [
+        _FakeFile(
+          path: '/home/zebra.txt',
+          basename: 'zebra.txt',
+          cachedStat: FileStat(
+            changed: older,
+            modified: older,
+            accessed: older,
+            type: FileSystemEntityType.file,
+            size: 10,
+          ),
+        ),
+        _FakeFile(
+          path: '/home/alpha.txt',
+          basename: 'alpha.txt',
+          cachedStat: FileStat(
+            changed: newer,
+            modified: newer,
+            accessed: newer,
+            type: FileSystemEntityType.file,
+            size: 20,
+          ),
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: FileListView(plugin)),
+        ),
+      );
+
+      double yOf(String text) => tester.getTopLeft(find.text(text)).dy;
+
+      expect(yOf('zebra.txt'), lessThan(yOf('alpha.txt')));
+
+      await tester.tap(find.text('Name'));
+      await tester.pump();
+      expect(yOf('alpha.txt'), lessThan(yOf('zebra.txt')));
+
+      await tester.tap(find.text('Name'));
+      await tester.pump();
+      expect(yOf('zebra.txt'), lessThan(yOf('alpha.txt')));
+
+      await tester.tap(find.text('Date'));
+      await tester.pump();
+      expect(yOf('zebra.txt'), lessThan(yOf('alpha.txt')));
+
+      await tester.tap(find.text('Date'));
+      await tester.pump();
+      expect(yOf('alpha.txt'), lessThan(yOf('zebra.txt')));
+    });
+
+    testWidgets('filters entries by name case-insensitively', (tester) async {
+      plugin.files.value = [
+        _FakeDirectory(path: '/home/Notes', basename: 'Notes'),
+        _FakeFile(path: '/home/todo.txt', basename: 'todo.txt'),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: FileListView(plugin)),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('file_list_filter_button')));
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const ValueKey('file_list_filter_field')),
+        'not',
+      );
+      await tester.pump();
+
+      expect(find.text('Notes'), findsOneWidget);
+      expect(find.text('todo.txt'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('file_list_filter_button')));
+      await tester.pump();
+
+      expect(find.text('Notes'), findsOneWidget);
+      expect(find.text('todo.txt'), findsOneWidget);
+    });
+
+    testWidgets('navigates when tapping a directory row and ignores files',
+        (tester) async {
+      final recordingPlugin = _RecordingFileManagerPlugin();
+      recordingPlugin.files.value = [
+        _FakeDirectory(path: '/home/projects', basename: 'projects'),
+        _FakeFile(path: '/home/readme.md', basename: 'readme.md'),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: FileListView(recordingPlugin)),
+        ),
+      );
+
+      await tester.tap(find.text('readme.md'));
+      await tester.pump();
+      expect(recordingPlugin.navigatedTargets, isEmpty);
+
+      await tester.tap(find.text('projects'));
+      await tester.pump();
+      expect(recordingPlugin.navigatedTargets, ['/home/projects']);
+    });
   });
 
   group('NavigationStack', () {
@@ -388,4 +532,43 @@ void main() {
 class _CustomPath {
   _CustomPath(this.value);
   final String value;
+}
+
+class _RecordingFileManagerPlugin extends FileManagerPlugin {
+  final List<String> navigatedTargets = <String>[];
+
+  @override
+  Future<void> goto(String target) async {
+    navigatedTargets.add(target);
+  }
+}
+
+class _FakeDirectory extends Fake implements Directory {
+  _FakeDirectory({required this.path, required this.basename});
+
+  @override
+  final String path;
+
+  @override
+  final String basename;
+
+  @override
+  FileStat? get cachedStat => null;
+}
+
+class _FakeFile extends Fake implements File {
+  _FakeFile({
+    required this.path,
+    required this.basename,
+    this.cachedStat,
+  });
+
+  @override
+  final String path;
+
+  @override
+  final String basename;
+
+  @override
+  final FileStat? cachedStat;
 }
