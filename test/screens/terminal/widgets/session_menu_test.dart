@@ -1,6 +1,9 @@
+import 'package:duskmoon_icons/duskmoon_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:web_terminal/screens/terminal/widgets/session_menu.dart';
+
+import '../../../helpers/original_icon_finder.dart';
 
 void main() {
   group('SessionMenu', () {
@@ -86,7 +89,7 @@ void main() {
       testWidgets('renders add button icon', (WidgetTester tester) async {
         await tester.pumpWidget(buildTestWidget());
 
-        expect(find.byIcon(Icons.add), findsOneWidget);
+        expect(findDmIcon(DmIcons.add), findsOneWidget);
       });
 
       testWidgets('renders PopupMenuButton', (WidgetTester tester) async {
@@ -111,7 +114,7 @@ void main() {
       testWidgets('opens popup menu on tap', (WidgetTester tester) async {
         await tester.pumpWidget(buildTestWidget());
 
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(findDmIcon(DmIcons.add));
         await tester.pumpAndSettle();
 
         expect(find.text('Local Shell'), findsOneWidget);
@@ -124,7 +127,7 @@ void main() {
       ) async {
         await tester.pumpWidget(buildTestWidget());
 
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(findDmIcon(DmIcons.add));
         await tester.pumpAndSettle();
 
         expect(find.text('Open a terminal on this device'), findsOneWidget);
@@ -135,12 +138,12 @@ void main() {
       testWidgets('shows correct icons in menu', (WidgetTester tester) async {
         await tester.pumpWidget(buildTestWidget());
 
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(findDmIcon(DmIcons.add));
         await tester.pumpAndSettle();
 
-        expect(find.byIcon(Icons.terminal), findsOneWidget);
-        expect(find.byIcon(Icons.cloud), findsOneWidget);
-        expect(find.byIcon(Icons.folder), findsOneWidget);
+        expect(findDmIcon(DmIcons.terminal), findsOneWidget);
+        expect(findDmIcon(DmIcons.cloudSolid), findsOneWidget);
+        expect(findDmIcon(DmIcons.folderSolid), findsOneWidget);
       });
 
       testWidgets('calls onNewLocalShell when Local Shell selected', (
@@ -148,7 +151,7 @@ void main() {
       ) async {
         await tester.pumpWidget(buildTestWidget());
 
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(findDmIcon(DmIcons.add));
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Local Shell'));
@@ -164,7 +167,7 @@ void main() {
       ) async {
         await tester.pumpWidget(buildTestWidget());
 
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(findDmIcon(DmIcons.add));
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('SSH Shell'));
@@ -180,7 +183,7 @@ void main() {
       ) async {
         await tester.pumpWidget(buildTestWidget());
 
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(findDmIcon(DmIcons.add));
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('SFTP Server'));
@@ -192,7 +195,7 @@ void main() {
       testWidgets('menu closes after selection', (WidgetTester tester) async {
         await tester.pumpWidget(buildTestWidget());
 
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(findDmIcon(DmIcons.add));
         await tester.pumpAndSettle();
 
         expect(find.text('Local Shell'), findsOneWidget);
@@ -256,7 +259,7 @@ void main() {
           ),
         );
 
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(findDmIcon(DmIcons.add));
         await tester.pumpAndSettle();
 
         // Each menu item should have a ListTile
@@ -288,7 +291,7 @@ void main() {
           ),
         );
 
-        final iconFinder = find.byIcon(Icons.add);
+        final iconFinder = findDmIcon(DmIcons.add);
         expect(iconFinder, findsOneWidget);
 
         // Icon should be descendant of SessionMenu
@@ -316,7 +319,7 @@ void main() {
           ),
         );
 
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(findDmIcon(DmIcons.add));
         await tester.pumpAndSettle();
 
         // Count ListTile items (each menu option has one)
@@ -343,13 +346,13 @@ void main() {
           ),
         );
 
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(findDmIcon(DmIcons.add));
         await tester.pumpAndSettle();
 
         // Verify all menu item icons exist
-        expect(find.byIcon(Icons.terminal), findsOneWidget);
-        expect(find.byIcon(Icons.cloud), findsOneWidget);
-        expect(find.byIcon(Icons.folder), findsOneWidget);
+        expect(findDmIcon(DmIcons.terminal), findsOneWidget);
+        expect(findDmIcon(DmIcons.cloudSolid), findsOneWidget);
+        expect(findDmIcon(DmIcons.folderSolid), findsOneWidget);
       });
     });
   });

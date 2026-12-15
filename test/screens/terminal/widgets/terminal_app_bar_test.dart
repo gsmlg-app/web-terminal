@@ -1,8 +1,11 @@
+import 'package:duskmoon_icons/duskmoon_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:terminal_tab_bloc/terminal_tab_bloc.dart';
 import 'package:web_terminal/screens/terminal/widgets/terminal_app_bar.dart';
+
+import '../../../helpers/original_icon_finder.dart';
 
 void main() {
   late TerminalTabBloc realBloc;
@@ -81,8 +84,8 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.fullscreen), findsOneWidget);
-      expect(find.byIcon(Icons.fullscreen_exit), findsNothing);
+      expect(findDmIcon(DmIcons.fullscreen), findsOneWidget);
+      expect(findDmIcon(DmIcons.fullscreenExit), findsNothing);
     });
 
     testWidgets('fullscreen button is tappable', (WidgetTester tester) async {
@@ -90,7 +93,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify fullscreen button is present and tappable
-      final fullscreenButton = find.byIcon(Icons.fullscreen);
+      final fullscreenButton = findDmIcon(DmIcons.fullscreen);
       expect(fullscreenButton, findsOneWidget);
 
       // Tap should not throw
@@ -122,7 +125,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
+      expect(findDmIcon(DmIcons.caretDownSolid), findsOneWidget);
     });
 
     testWidgets('opens tab switcher when title tapped', (
@@ -157,7 +160,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.add), findsOneWidget);
+      expect(findDmIcon(DmIcons.add), findsOneWidget);
     });
 
     testWidgets('SessionMenu opens and shows options', (
@@ -166,7 +169,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.add));
+      await tester.tap(findDmIcon(DmIcons.add));
       await tester.pumpAndSettle();
 
       expect(find.text('Local Shell'), findsOneWidget);
@@ -179,7 +182,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.add));
+      await tester.tap(findDmIcon(DmIcons.add));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Local Shell'));

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:duskmoon_icons/duskmoon_icons.dart';
 
 /// Dropdown menu for creating new terminal sessions.
 ///
@@ -30,7 +31,7 @@ class SessionMenu extends StatelessWidget {
       hint: 'Double tap to open session type menu',
       button: true,
       child: PopupMenuButton<_SessionType>(
-        icon: const Icon(Icons.add),
+        icon: const DmIcon(DmIcons.add),
         tooltip: 'New session',
         onSelected: (type) {
           switch (type) {
@@ -49,7 +50,7 @@ class SessionMenu extends StatelessWidget {
               label: 'Local Shell. Open a terminal on this device.',
               hint: 'Double tap to open local shell',
               child: const ListTile(
-                leading: Icon(Icons.terminal),
+                leading: DmIcon(DmIcons.terminal),
                 title: Text('Local Shell'),
                 subtitle: Text('Open a terminal on this device'),
                 contentPadding: EdgeInsets.zero,
@@ -62,7 +63,7 @@ class SessionMenu extends StatelessWidget {
               label: 'SSH Shell. Connect to a remote server.',
               hint: 'Double tap to connect via SSH',
               child: const ListTile(
-                leading: Icon(Icons.cloud),
+                leading: DmIcon(DmIcons.cloudSolid),
                 title: Text('SSH Shell'),
                 subtitle: Text('Connect to a remote server'),
                 contentPadding: EdgeInsets.zero,
@@ -72,7 +73,7 @@ class SessionMenu extends StatelessWidget {
           const PopupMenuItem(
             value: _SessionType.sftpServer,
             child: ListTile(
-              leading: Icon(Icons.folder),
+              leading: DmIcon(DmIcons.folderSolid),
               title: Text('SFTP Server'),
               contentPadding: EdgeInsets.zero,
             ),
