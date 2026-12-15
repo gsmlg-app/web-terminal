@@ -63,6 +63,7 @@ dependencies:
   path: ^1.9.1
 
   duskmoon_ui: ^1.11.1
+  duskmoon_icons: any
 
   cupertino_icons: ^2.0.0
 
@@ -140,6 +141,12 @@ dev_dependencies:
 
 dependency_overrides:
   cli_util: ^0.6.0
+  # Immutable, unpublished original-icon candidate from duskmoon-flutter PR #35.
+  duskmoon_icons:
+    git:
+      url: https://github.com/duskmoon-dev/duskmoon-flutter.git
+      ref: 2306473b03bd14f42072e21c4e138d1ff8e92567
+      path: packages/duskmoon_icons
 
 flutter:
   config:

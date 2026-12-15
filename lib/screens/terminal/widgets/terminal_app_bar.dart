@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:duskmoon_icons/duskmoon_icons.dart';
 import 'package:app_locale/app_locale.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:terminal_tab_bloc/terminal_tab_bloc.dart';
@@ -62,7 +63,7 @@ class TerminalAppBar extends StatelessWidget implements PreferredSizeWidget {
         if (onManageSnapshots != null)
           PopupMenuButton<VoidCallback>(
             tooltip: context.l10n.sessionSnapshots,
-            icon: const Icon(Icons.bookmarks_outlined),
+            icon: const DmIcon(DmIcons.bookmarks),
             onSelected: (callback) => callback(),
             itemBuilder: (context) => [
               if (onSaveWorkspace != null)
@@ -111,7 +112,9 @@ class TerminalAppBar extends StatelessWidget implements PreferredSizeWidget {
               : 'Double tap to hide navigation and maximize terminal',
           button: true,
           child: IconButton(
-            icon: Icon(isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+            icon: DmIcon(
+              isFullscreen ? DmIcons.fullscreenExit : DmIcons.fullscreen,
+            ),
             tooltip: isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen',
             onPressed: () {
               context.read<TerminalTabBloc>().add(
@@ -156,7 +159,7 @@ class TerminalAppBar extends StatelessWidget implements PreferredSizeWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(Icons.arrow_drop_down, size: 20),
+                const DmIcon(DmIcons.caretDownSolid, size: 20),
               ],
             ),
           ),
